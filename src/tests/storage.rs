@@ -360,3 +360,57 @@ fn test_cli_handler_storage_selection() -> Result<()> {
 
     Ok(())
 }
+
+fn index_test_manifest(id: &str) -> Manifest {
+    Manifest {
+        claim_generator: "test".to_string(),
+        title: "Index handling".to_string(),
+        instance_id: id.to_string(),
+        ingredients: Vec::new(),
+        claim: create_default_claim(),
+        created_at: OffsetDateTimeWrapper(OffsetDateTime::now_utc()),
+        cross_references: vec![],
+        claim_v2: None,
+        is_active: true,
+    }
+}
+
+#[test]
+fn test_filesystem_delete_updates_index() -> Result<()> {
+    let dir = tempdir()?;
+    let storage = FilesystemStorage::new(dir.path())?;
+    storage.store_manifest(&index_test_manifest("deleted_id"))?;
+    storage.store_manifest(&index_test_manifest("kept_id"))?;
+    let deleted_file = dir.path().join(format!(
+        "{}.json",
+        hex::encode(sha2::Sha256::digest(b"deleted_id"))
+    ));
+
+    storage.delete_manifest("deleted_id")?;
+
+    assert!(!deleted_file.exists(), "deleted manifest file came back");
+    let index = fs::read_to_string(dir.path().join("manifest_index.json"))?;
+    assert!(
+        !index.contains("deleted_id"),
+        "index still lists it: {index}"
+    );
+    assert!(index.contains("kept_id"));
+    assert!(storage.delete_manifest("deleted_id").is_err());
+    assert!(storage.retrieve_manifest("kept_id").is_ok());
+    Ok(())
+}
+
+#[test]
+fn test_filesystem_index_is_not_counted_as_manifest() -> Result<()> {
+    let dir = tempdir()?;
+    let storage = FilesystemStorage::new(dir.path())?;
+    storage.store_manifest(&index_test_manifest("only_id"))?;
+
+    let mut on_disk = 0;
+    for entry in fs::read_dir(dir.path())? {
+        on_disk += entry?.metadata()?.len();
+    }
+
+    assert_eq!(storage.get_total_storage_size()?, on_disk);
+    Ok(())
+}

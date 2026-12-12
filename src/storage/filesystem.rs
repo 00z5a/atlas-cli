@@ -49,7 +49,12 @@ impl FilesystemStorage {
             .filter_map(|entry| {
                 let entry = entry.ok()?;
                 let path = entry.path();
-                if path.is_file() && path.extension().is_some_and(|ext| ext == "json") {
+                if path.is_file()
+                    && path.extension().is_some_and(|ext| ext == "json")
+                    && path
+                        .file_name()
+                        .is_some_and(|name| name != "manifest_index.json")
+                {
                     Some(path)
                 } else {
                     None
@@ -184,7 +189,7 @@ impl StorageBackend for FilesystemStorage {
             // Write back to file
             let json = serde_json::to_string_pretty(&index)
                 .map_err(|e| Error::Serialization(e.to_string()))?;
-            let mut file = safe_create_file(&path, false)?;
+            let mut file = safe_create_file(&index_path, false)?;
             file.write_all(json.as_bytes())?;
         }
 
